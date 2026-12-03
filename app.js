@@ -1,5 +1,5 @@
-import { FFmpeg } from "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js";
-import { fetchFile, toBlobURL } from "https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js";
+// โหลด FFmpeg และไฟล์ WebAssembly จากโฟลเดอร์ใน GitHub Pages ของโปรเจกต์นี้
+import { FFmpeg } from "./vendor/ffmpeg/esm/index.js";
 
 const $ = (id) => document.getElementById(id);
 const ffmpeg = new FFmpeg();
@@ -66,7 +66,7 @@ $("smartMode").addEventListener("change", () => $("manualSettings").classList.to
 $("againBtn").addEventListener("click", () => {
   $("resultPanel").classList.add("hidden");
   $("progressPanel").classList.add("hidden");
-  window.scrollTo({top: $("settings-panel")?.offsetTop || 0, behavior:"smooth"});
+  window.scrollTo({top: document.querySelector(".settings-panel")?.offsetTop || 0, behavior:"smooth"});
 });
 
 ffmpeg.on("progress", ({progress}) => {
@@ -80,10 +80,9 @@ ffmpeg.on("log", ({message}) => {
 async function loadFFmpeg() {
   if (ffmpegLoaded) return;
   setProgress(2, "กำลังโหลดตัวแปลงวิดีโอ", "ดาวน์โหลด FFmpeg WebAssembly ครั้งแรก อาจใช้เวลาสักครู่");
-  const base = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd";
-  const coreURL = await toBlobURL(`${base}/ffmpeg-core.js`, "text/javascript");
-  const wasmURL = await toBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm");
-  await ffmpeg.load({coreURL, wasmURL});
+  const coreURL = new URL("./vendor/core/umd/ffmpeg-core.js", import.meta.url).href;
+  const wasmURL = new URL("./vendor/core/umd/ffmpeg-core.wasm", import.meta.url).href;
+  await ffmpeg.load({ coreURL, wasmURL });
   ffmpegLoaded = true;
 }
 async function writeInput() {
@@ -140,7 +139,7 @@ async function convert() {
   try {
     await loadFFmpeg();
     setProgress(8, "กำลังเตรียมวิดีโอ", "กำลังอ่านไฟล์และเตรียมพื้นที่ประมวลผลในอุปกรณ์");
-    await ffmpeg.writeFile(inputName, await fetchFile(selectedFile));
+    await ffmpeg.writeFile(inputName, new Uint8Array(await selectedFile.arrayBuffer()));
     const smart = $("smartMode").checked;
     let candidates;
     if (smart) candidates = smartCandidates();
