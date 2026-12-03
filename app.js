@@ -1,10 +1,28 @@
-// โหลด FFmpeg และไฟล์ WebAssembly จากโฟลเดอร์ใน GitHub Pages ของโปรเจกต์นี้
-import { FFmpeg } from "./vendor/ffmpeg/esm/index.js";
+// โหลด FFmpeg เฉพาะตอนเริ่มแปลง เพื่อไม่ให้ปัญหาการโหลด FFmpeg ขวางการเลือกไฟล์
 
 const $ = (id) => document.getElementById(id);
-const ffmpeg = new FFmpeg();
+let ffmpeg = null;
 let selectedFile = null, inputUrl = null, outputUrl = null, ffmpegLoaded = false, busy = false;
 let progressBase = 0, progressSpan = 100;
+
+const log = (message, type = "info") => {
+  const panel = $("activityPanel");
+  panel.classList.remove("hidden");
+  const row = document.createElement("div");
+  row.className = `log-entry ${type}`;
+  const time = document.createElement("time");
+  time.textContent = new Date().toLocaleTimeString("th-TH", {hour12:false});
+  const text = document.createElement("span");
+  text.textContent = message;
+  row.append(time, text);
+  $("logList").append(row);
+  while ($("logList").children.length > 120) $("logList").firstElementChild.remove();
+  $("logWindow").scrollTop = $("logWindow").scrollHeight;
+};
+$("clearLog").addEventListener("click", () => {
+  $("logList").replaceChildren();
+  log("ล้างประวัติ Log แล้ว");
+});
 
 const toast = (message) => {
   $("toast").textContent = message;
@@ -29,19 +47,20 @@ function chooseFile(file) {
     return;
   }
   selectedFile = file;
+  log(`เลือกไฟล์: ${file.name} (${prettySize(file.size)})`, "success");
   if (inputUrl) URL.revokeObjectURL(inputUrl);
   inputUrl = URL.createObjectURL(file);
   $("fileName").textContent = file.name;
   $("fileMeta").textContent = `${prettySize(file.size)} · ${file.type || "video file"}`;
   $("fileInfo").classList.remove("hidden");
   $("videoPreview").src = inputUrl;
+  $("videoPreview").onloadedmetadata = () => log(`ข้อมูลวิดีโอ: ${$("videoPreview").videoWidth}×${$("videoPreview").videoHeight} px · ${Number.isFinite($("videoPreview").duration) ? $("videoPreview").duration.toFixed(2) + " วินาที" : "ไม่ทราบความยาว"}`, "info");
   $("videoPreview").classList.remove("hidden");
   $("dropZone").classList.add("hidden");
   $("convertBtn").disabled = false;
   $("resultPanel").classList.add("hidden");
   $("progressPanel").classList.add("hidden");
 }
-$("dropZone").addEventListener("click", () => $("fileInput").click());
 $("fileInput").addEventListener("change", e => chooseFile(e.target.files[0]));
 $("removeFile").addEventListener("click", () => {
   selectedFile = null;
@@ -69,27 +88,36 @@ $("againBtn").addEventListener("click", () => {
   window.scrollTo({top: document.querySelector(".settings-panel")?.offsetTop || 0, behavior:"smooth"});
 });
 
-ffmpeg.on("progress", ({progress}) => {
-  if (!Number.isFinite(progress)) return;
-  setProgress(progressBase + Math.max(0,Math.min(1,progress))*progressSpan, null, "กำลังประมวลผลวิดีโอ...");
-});
-ffmpeg.on("log", ({message}) => {
-  // FFmpeg diagnostics are intentionally kept out of the UI.
-});
-
 async function loadFFmpeg() {
   if (ffmpegLoaded) return;
-  setProgress(2, "กำลังโหลดตัวแปลงวิดีโอ", "ดาวน์โหลด FFmpeg WebAssembly ครั้งแรก อาจใช้เวลาสักครู่");
-  const coreURL = new URL("./vendor/core/umd/ffmpeg-core.js", import.meta.url).href;
-  const wasmURL = new URL("./vendor/core/umd/ffmpeg-core.wasm", import.meta.url).href;
-  await ffmpeg.load({ coreURL, wasmURL });
-  ffmpegLoaded = true;
-}
-async function writeInput() {
-  const ext = (selectedFile.name.split(".").pop() || "mp4").toLowerCase().replace(/[^a-z0-9]/g,"");
-  const name = `input.${ext || "mp4"}`;
-  await ffmpeg.writeFile(name, await fetchFile(selectedFile));
-  return name;
+  setProgress(2, "กำลังโหลดตัวแปลงวิดีโอ", "กำลังเปิด FFmpeg จากไฟล์ในเว็บไซต์ อาจใช้เวลาสักครู่");
+  $("engineStatus").textContent = "ENGINE INITIALIZING";
+  log("กำลังโหลด FFmpeg จากไฟล์ในเว็บไซต์", "info");
+  try {
+    const module = await import("./vendor/ffmpeg/esm/index.js");
+    const FFmpegClass = module.FFmpeg;
+    if (!FFmpegClass) throw new Error("ไม่พบโมดูล FFmpeg ในโฟลเดอร์ vendor");
+    ffmpeg = new FFmpegClass();
+    ffmpeg.on("progress", ({progress}) => {
+      if (!Number.isFinite(progress)) return;
+      setProgress(progressBase + Math.max(0,Math.min(1,progress))*progressSpan, null, "กำลังประมวลผลวิดีโอ...");
+    });
+    ffmpeg.on("log", ({message}) => {
+      if (message && /error|failed|invalid|deprecated/i.test(message)) log(message.slice(0, 220), "warn");
+    });
+    const coreURL = new URL("./vendor/core/umd/ffmpeg-core.js", import.meta.url).href;
+    const wasmURL = new URL("./vendor/core/umd/ffmpeg-core.wasm", import.meta.url).href;
+    await ffmpeg.load({ coreURL, wasmURL });
+    ffmpegLoaded = true;
+    $("engineStatus").textContent = "ENGINE ONLINE";
+    log("FFmpeg พร้อมใช้งานแล้ว · WASM โหลดสำเร็จ", "success");
+  } catch (error) {
+    $("engineStatus").textContent = "ENGINE ERROR";
+    log(`โหลด FFmpeg ไม่สำเร็จ: ${error?.message || error}`, "error");
+    ffmpeg = null;
+    console.error("FFmpeg load failed:", error);
+    throw new Error("โหลด FFmpeg ไม่สำเร็จ กรุณาตรวจสอบว่า GitHub Actions สร้างโฟลเดอร์ vendor สำเร็จ แล้วรีเฟรชเว็บ");
+  }
 }
 async function makeGif(inputName, options, outputName) {
   const {fps,width,colors,start,duration} = options;
@@ -127,7 +155,9 @@ function smartCandidates() {
 async function convert() {
   if (!selectedFile || busy) return;
   busy = true;
+  $("activityPanel").classList.remove("hidden");
   $("convertBtn").disabled = true;
+  log("เริ่มกระบวนการแปลงวิดีโอ", "info");
   $("resultPanel").classList.add("hidden");
   const targetMB = Number($("targetSize").value);
   const targetBytes = targetMB * 1024 * 1024;
@@ -138,6 +168,7 @@ async function convert() {
   let best = null, bestOptions = null, attempts = 0;
   try {
     await loadFFmpeg();
+    log("กำลังอ่านไฟล์และส่งเข้า FFmpeg virtual filesystem", "info");
     setProgress(8, "กำลังเตรียมวิดีโอ", "กำลังอ่านไฟล์และเตรียมพื้นที่ประมวลผลในอุปกรณ์");
     await ffmpeg.writeFile(inputName, new Uint8Array(await selectedFile.arrayBuffer()));
     const smart = $("smartMode").checked;
@@ -149,11 +180,13 @@ async function convert() {
       const out = `output_${i}.gif`;
       tempNames.push(out);
       attempts++;
+      log(`รอบ ${attempts}/${candidates.length}: ${candidate.fps} FPS · ${candidate.width}px · ${candidate.colors} สี`, "info");
       $("attemptText").textContent = smart ? `กำลังทดสอบคุณภาพ ${i+1}/${candidates.length} · ${candidate.fps} FPS · ${candidate.width}px · ${candidate.colors} สี` : "กำลังแปลงตามค่าที่กำหนด";
       setProgress(12 + (i/candidates.length)*82, "กำลังปรับขนาด GIF", "ระบบกำลังทดลองค่าที่เหมาะสมเพื่อให้ไฟล์ไม่เกินขนาดเป้าหมาย");
       progressBase = 12 + (i/candidates.length)*82;
       progressSpan = smart ? 82/candidates.length : 82;
       const bytes = await makeGif(inputName,{...candidate,start,duration},out);
+      log(`ผลรอบ ${attempts}: ${prettySize(bytes.length)}`, bytes.length <= targetBytes ? "success" : "warn");
       if (!best || (bytes.length <= targetBytes && bytes.length > best.bytes.length) || (best.bytes.length > targetBytes && bytes.length < best.bytes.length)) {
         best = {bytes,name:out};
         bestOptions = candidate;
@@ -176,13 +209,22 @@ async function convert() {
     $("resultNote").textContent = within
       ? `ใช้ ${bestOptions.colors} สี · ทดลอง ${attempts} รอบ · ไฟล์อยู่ในอุปกรณ์ของคุณ`
       : `ลองลดช่วงเวลาคลิป หรือเลือกขนาดเป้าหมายที่ใหญ่ขึ้น ไฟล์นี้ยังเกินเป้าหมาย ${prettySize(blob.size-targetBytes)} · ใช้ ${bestOptions.colors} สี`;
+    $("summaryName").textContent = `${safeName(selectedFile.name)}.gif`;
+    $("summaryResolution").textContent = `${bestOptions.width === "original" ? $("videoPreview").videoWidth : Math.min(Number(bestOptions.width), $("videoPreview").videoWidth || Number(bestOptions.width))} px`;
+    $("summaryFps").textContent = `${bestOptions.fps} FPS`;
+    $("summaryColors").textContent = `${bestOptions.colors} สี`;
+    $("summaryBytes").textContent = prettySize(blob.size);
+    $("summaryTarget").textContent = within ? "ผ่าน · ไม่เกินเป้าหมาย" : `เกิน ${prettySize(blob.size-targetBytes)}`;
     $("resultPanel").classList.remove("hidden");
+    log(`เสร็จสมบูรณ์: ${prettySize(blob.size)} · ${attempts} รอบ`, "success");
     setProgress(100,"เสร็จเรียบร้อย","สร้าง GIF สำเร็จแล้ว");
     $("attemptText").textContent = "";
     $("resultPanel").scrollIntoView({behavior:"smooth",block:"start"});
   } catch (err) {
     console.error(err);
     toast(err?.message || "เกิดข้อผิดพลาดในการแปลงไฟล์");
+    log(`เกิดข้อผิดพลาด: ${err?.message || err}`, "error");
+    $("engineStatus").textContent = "CHECK LOG";
     setProgress(0,"แปลงไม่สำเร็จ","ตรวจสอบไฟล์วิดีโอและการเชื่อมต่ออินเทอร์เน็ต แล้วลองอีกครั้ง");
   } finally {
     await cleanup(tempNames);

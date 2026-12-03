@@ -27,13 +27,15 @@
       <section class="workspace">
         <div class="panel upload-panel">
           <div class="section-heading"><span class="step">01</span><div><h2>เลือกวิดีโอ</h2><p>รองรับไฟล์วิดีโอที่เบราว์เซอร์และ FFmpeg อ่านได้</p></div></div>
-          <input id="fileInput" type="file" accept="video/*,.mkv,.avi,.mov,.mp4,.webm,.m4v,.mpeg,.mpg" hidden>
-          <button id="dropZone" class="drop-zone" type="button">
-            <span class="upload-icon">↑</span>
-            <b>แตะเพื่อเลือกวิดีโอ</b>
-            <span>หรือ ลากไฟล์มาวางที่นี่</span>
-            <small>MP4 · MOV · MKV · AVI · WEBM · M4V และอื่น ๆ</small>
-          </button>
+          <div class="drop-wrap">
+            <button id="dropZone" class="drop-zone" type="button" tabindex="-1" aria-hidden="true">
+              <span class="upload-icon">↑</span>
+              <b>แตะเพื่อเลือกวิดีโอ</b>
+              <span>หรือ ลากไฟล์มาวางที่นี่</span>
+              <small>MP4 · MOV · MKV · AVI · WEBM · M4V และอื่น ๆ</small>
+            </button>
+            <input id="fileInput" type="file" accept="video/*,.mkv,.avi,.mov,.mp4,.webm,.m4v,.mpeg,.mpg,.3gp,.wmv,.flv" aria-label="เลือกวิดีโอ">
+          </div>
           <div id="fileInfo" class="file-info hidden">
             <div class="file-symbol">▶</div>
             <div class="file-meta"><b id="fileName">video.mp4</b><span id="fileMeta">0 MB</span></div>
@@ -83,6 +85,17 @@
         <div id="attemptText" class="attempt-text"></div>
       </section>
 
+      <section id="activityPanel" class="panel activity-panel hidden" aria-live="polite">
+        <div class="activity-head">
+          <div><span class="step">LIVE</span><div><h2>ระบบกำลังทำงาน</h2><p>แสดงขั้นตอนการประมวลผลแบบเรียลไทม์</p></div></div>
+          <span id="engineStatus" class="engine-status">ENGINE STANDBY</span>
+        </div>
+        <div class="log-window" id="logWindow">
+          <div id="logList" class="log-list"><div class="log-entry info"><time>--:--:--</time><span>รอเลือกวิดีโอเพื่อเริ่มต้น</span></div></div>
+        </div>
+        <div class="log-foot"><span><i></i> LOCAL PROCESSING</span><button id="clearLog" type="button">ล้าง Log</button></div>
+      </section>
+
       <section id="resultPanel" class="panel result-panel hidden">
         <div class="result-heading"><div><span class="success-mark">✓</span><div><h2>แปลงสำเร็จแล้ว</h2><p id="resultSummary">GIF พร้อมใช้งาน</p></div></div><span class="result-badge">READY</span></div>
         <img id="gifPreview" class="gif-preview" alt="ตัวอย่าง GIF ที่แปลงแล้ว">
@@ -92,6 +105,17 @@
           <div><small>คุณภาพ</small><b id="qualityInfo">—</b></div>
         </div>
         <p id="resultNote" class="result-note"></p>
+        <div class="file-summary">
+          <div class="summary-title"><span>✦</span><b>สรุปไฟล์ผลลัพธ์</b><small>OUTPUT REPORT</small></div>
+          <div class="summary-grid">
+            <div><small>ชื่อไฟล์</small><b id="summaryName">—</b></div>
+            <div><small>ความละเอียด</small><b id="summaryResolution">—</b></div>
+            <div><small>เฟรมเรต</small><b id="summaryFps">—</b></div>
+            <div><small>จำนวนสี</small><b id="summaryColors">—</b></div>
+            <div><small>ขนาดไฟล์</small><b id="summaryBytes">—</b></div>
+            <div><small>ผลเทียบเป้าหมาย</small><b id="summaryTarget">—</b></div>
+          </div>
+        </div>
         <a id="downloadBtn" class="download-button" download="smart-gif.gif">↓ ดาวน์โหลด GIF</a>
         <button id="againBtn" class="secondary-button" type="button">ปรับใหม่อีกครั้ง</button>
       </section>
