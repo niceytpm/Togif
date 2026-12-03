@@ -1,0 +1,198 @@
+import { FFmpeg } from "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js";
+import { fetchFile, toBlobURL } from "https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js";
+
+const $ = (id) => document.getElementById(id);
+const ffmpeg = new FFmpeg();
+let selectedFile = null, inputUrl = null, outputUrl = null, ffmpegLoaded = false, busy = false;
+let progressBase = 0, progressSpan = 100;
+
+const toast = (message) => {
+  $("toast").textContent = message;
+  $("toast").classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => $("toast").classList.remove("show"), 3200);
+};
+const setProgress = (value, title, detail) => {
+  $("progressPanel").classList.remove("hidden");
+  $("progressBar").style.width = `${Math.max(0, Math.min(100, value))}%`;
+  $("progressPercent").textContent = `${Math.round(value)}%`;
+  if (title) $("progressTitle").textContent = title;
+  if (detail !== undefined) $("progressText").textContent = detail;
+};
+const prettySize = (bytes) => bytes >= 1048576 ? `${(bytes/1048576).toFixed(2)} MB` : `${(bytes/1024).toFixed(0)} KB`;
+const safeName = (name) => name.replace(/[^\w.-]+/g, "_").replace(/\.[^.]+$/, "") || "video";
+
+function chooseFile(file) {
+  if (!file) return;
+  if (file.type && !file.type.startsWith("video/") && !/\.(mp4|mov|mkv|avi|webm|m4v|mpeg|mpg|3gp|wmv|flv)$/i.test(file.name)) {
+    toast("ไฟล์นี้อาจไม่ใช่วิดีโอ กรุณาเลือกไฟล์วิดีโอ");
+    return;
+  }
+  selectedFile = file;
+  if (inputUrl) URL.revokeObjectURL(inputUrl);
+  inputUrl = URL.createObjectURL(file);
+  $("fileName").textContent = file.name;
+  $("fileMeta").textContent = `${prettySize(file.size)} · ${file.type || "video file"}`;
+  $("fileInfo").classList.remove("hidden");
+  $("videoPreview").src = inputUrl;
+  $("videoPreview").classList.remove("hidden");
+  $("dropZone").classList.add("hidden");
+  $("convertBtn").disabled = false;
+  $("resultPanel").classList.add("hidden");
+  $("progressPanel").classList.add("hidden");
+}
+$("dropZone").addEventListener("click", () => $("fileInput").click());
+$("fileInput").addEventListener("change", e => chooseFile(e.target.files[0]));
+$("removeFile").addEventListener("click", () => {
+  selectedFile = null;
+  $("fileInput").value = "";
+  $("fileInfo").classList.add("hidden");
+  $("videoPreview").classList.add("hidden");
+  $("videoPreview").removeAttribute("src");
+  $("dropZone").classList.remove("hidden");
+  $("convertBtn").disabled = true;
+});
+["dragenter","dragover"].forEach(evt => $("dropZone").addEventListener(evt, e => {e.preventDefault();$("dropZone").classList.add("dragover");}));
+["dragleave","drop"].forEach(evt => $("dropZone").addEventListener(evt, e => {e.preventDefault();$("dropZone").classList.remove("dragover");}));
+$("dropZone").addEventListener("drop", e => chooseFile(e.dataTransfer.files[0]));
+
+document.querySelectorAll(".size-grid button").forEach(btn => btn.addEventListener("click", () => {
+  document.querySelectorAll(".size-grid button").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  $("targetSize").value = btn.dataset.size;
+}));
+document.querySelector('[data-size="5"]').classList.add("active");
+$("smartMode").addEventListener("change", () => $("manualSettings").classList.toggle("hidden", $("smartMode").checked));
+$("againBtn").addEventListener("click", () => {
+  $("resultPanel").classList.add("hidden");
+  $("progressPanel").classList.add("hidden");
+  window.scrollTo({top: $("settings-panel")?.offsetTop || 0, behavior:"smooth"});
+});
+
+ffmpeg.on("progress", ({progress}) => {
+  if (!Number.isFinite(progress)) return;
+  setProgress(progressBase + Math.max(0,Math.min(1,progress))*progressSpan, null, "กำลังประมวลผลวิดีโอ...");
+});
+ffmpeg.on("log", ({message}) => {
+  // FFmpeg diagnostics are intentionally kept out of the UI.
+});
+
+async function loadFFmpeg() {
+  if (ffmpegLoaded) return;
+  setProgress(2, "กำลังโหลดตัวแปลงวิดีโอ", "ดาวน์โหลด FFmpeg WebAssembly ครั้งแรก อาจใช้เวลาสักครู่");
+  const base = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd";
+  const coreURL = await toBlobURL(`${base}/ffmpeg-core.js`, "text/javascript");
+  const wasmURL = await toBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm");
+  await ffmpeg.load({coreURL, wasmURL});
+  ffmpegLoaded = true;
+}
+async function writeInput() {
+  const ext = (selectedFile.name.split(".").pop() || "mp4").toLowerCase().replace(/[^a-z0-9]/g,"");
+  const name = `input.${ext || "mp4"}`;
+  await ffmpeg.writeFile(name, await fetchFile(selectedFile));
+  return name;
+}
+async function makeGif(inputName, options, outputName) {
+  const {fps,width,colors,start,duration} = options;
+  const scale = width === "original" ? "scale=trunc(iw/2)*2:-2" : `scale='min(${width},iw)':-2:flags=lanczos`;
+  const trim = [];
+  if (start > 0) trim.push("-ss", String(start));
+  if (duration > 0) trim.push("-t", String(duration));
+  const filter = `fps=${fps},${scale},split[s0][s1];[s0]palettegen=max_colors=${colors}:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3`;
+  const args = ["-y", ...trim, "-i", inputName, "-filter_complex", filter, "-loop", "0", outputName];
+  const code = await ffmpeg.exec(args);
+  if (code !== 0) throw new Error("FFmpeg ไม่สามารถแปลงวิดีโอนี้ได้");
+  const data = await ffmpeg.readFile(outputName);
+  return new Uint8Array(data);
+}
+async function cleanup(names) {
+  for (const name of names) { try { await ffmpeg.deleteFile(name); } catch {} }
+}
+function smartCandidates() {
+  // Highest quality first; reduce temporal detail, then dimensions and palette size.
+  const widths = [640,560,480,400,320,240];
+  const fpsValues = [15,12,10,8,6,5,4];
+  const colorsValues = [256,192,128,96,64,48,32];
+  const list = [];
+  for (const width of widths) for (const fps of fpsValues) for (const colors of colorsValues) {
+    list.push({width,fps,colors});
+  }
+  // Use a compact, staged search rather than trying every combination.
+  return [
+    {width:640,fps:15,colors:256},{width:640,fps:12,colors:256},{width:560,fps:12,colors:256},
+    {width:560,fps:10,colors:192},{width:480,fps:10,colors:192},{width:480,fps:8,colors:128},
+    {width:400,fps:8,colors:128},{width:400,fps:6,colors:96},{width:320,fps:6,colors:96},
+    {width:320,fps:5,colors:64},{width:240,fps:5,colors:64},{width:240,fps:4,colors:32}
+  ];
+}
+async function convert() {
+  if (!selectedFile || busy) return;
+  busy = true;
+  $("convertBtn").disabled = true;
+  $("resultPanel").classList.add("hidden");
+  const targetMB = Number($("targetSize").value);
+  const targetBytes = targetMB * 1024 * 1024;
+  const start = Math.max(0, Number($("startTime").value) || 0);
+  const duration = Math.max(0, Number($("duration").value) || 0);
+  const inputName = `input.${(selectedFile.name.split(".").pop() || "mp4").toLowerCase().replace(/[^a-z0-9]/g,"")}`;
+  const tempNames = [inputName];
+  let best = null, bestOptions = null, attempts = 0;
+  try {
+    await loadFFmpeg();
+    setProgress(8, "กำลังเตรียมวิดีโอ", "กำลังอ่านไฟล์และเตรียมพื้นที่ประมวลผลในอุปกรณ์");
+    await ffmpeg.writeFile(inputName, await fetchFile(selectedFile));
+    const smart = $("smartMode").checked;
+    let candidates;
+    if (smart) candidates = smartCandidates();
+    else candidates = [{fps:Number($("fps").value),width:$("width").value,colors:Number($("colors").value)}];
+    for (let i=0; i<candidates.length; i++) {
+      const candidate = candidates[i];
+      const out = `output_${i}.gif`;
+      tempNames.push(out);
+      attempts++;
+      $("attemptText").textContent = smart ? `กำลังทดสอบคุณภาพ ${i+1}/${candidates.length} · ${candidate.fps} FPS · ${candidate.width}px · ${candidate.colors} สี` : "กำลังแปลงตามค่าที่กำหนด";
+      setProgress(12 + (i/candidates.length)*82, "กำลังปรับขนาด GIF", "ระบบกำลังทดลองค่าที่เหมาะสมเพื่อให้ไฟล์ไม่เกินขนาดเป้าหมาย");
+      progressBase = 12 + (i/candidates.length)*82;
+      progressSpan = smart ? 82/candidates.length : 82;
+      const bytes = await makeGif(inputName,{...candidate,start,duration},out);
+      if (!best || (bytes.length <= targetBytes && bytes.length > best.bytes.length) || (best.bytes.length > targetBytes && bytes.length < best.bytes.length)) {
+        best = {bytes,name:out};
+        bestOptions = candidate;
+      }
+      if (bytes.length <= targetBytes) break;
+      if (!smart) break;
+    }
+    if (!best) throw new Error("ไม่สามารถสร้าง GIF ได้");
+    const blob = new Blob([best.bytes],{type:"image/gif"});
+    if (outputUrl) URL.revokeObjectURL(outputUrl);
+    outputUrl = URL.createObjectURL(blob);
+    $("gifPreview").src = outputUrl;
+    $("downloadBtn").href = outputUrl;
+    $("downloadBtn").download = `${safeName(selectedFile.name)}.gif`;
+    $("actualSize").textContent = prettySize(blob.size);
+    $("goalSize").textContent = `${targetMB} MB`;
+    $("qualityInfo").textContent = `${bestOptions.fps} FPS · ${bestOptions.width}px`;
+    const within = blob.size <= targetBytes;
+    $("resultSummary").textContent = within ? "ได้ขนาดไม่เกินเป้าหมายที่เลือก" : "แปลงสำเร็จ แต่ไฟล์ใหญ่กว่าเป้าหมาย";
+    $("resultNote").textContent = within
+      ? `ใช้ ${bestOptions.colors} สี · ทดลอง ${attempts} รอบ · ไฟล์อยู่ในอุปกรณ์ของคุณ`
+      : `ลองลดช่วงเวลาคลิป หรือเลือกขนาดเป้าหมายที่ใหญ่ขึ้น ไฟล์นี้ยังเกินเป้าหมาย ${prettySize(blob.size-targetBytes)} · ใช้ ${bestOptions.colors} สี`;
+    $("resultPanel").classList.remove("hidden");
+    setProgress(100,"เสร็จเรียบร้อย","สร้าง GIF สำเร็จแล้ว");
+    $("attemptText").textContent = "";
+    $("resultPanel").scrollIntoView({behavior:"smooth",block:"start"});
+  } catch (err) {
+    console.error(err);
+    toast(err?.message || "เกิดข้อผิดพลาดในการแปลงไฟล์");
+    setProgress(0,"แปลงไม่สำเร็จ","ตรวจสอบไฟล์วิดีโอและการเชื่อมต่ออินเทอร์เน็ต แล้วลองอีกครั้ง");
+  } finally {
+    await cleanup(tempNames);
+    busy = false;
+    $("convertBtn").disabled = !selectedFile;
+  }
+}
+$("convertBtn").addEventListener("click", convert);
+window.addEventListener("beforeunload", () => {
+  if (inputUrl) URL.revokeObjectURL(inputUrl);
+  if (outputUrl) URL.revokeObjectURL(outputUrl);
+});

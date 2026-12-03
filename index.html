@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10131b">
+  <title>Smart GIF Studio</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Smart GIF Studio">
+        <span class="brand-icon">✦</span>
+        <span><b>Smart GIF</b><small>STUDIO</small></span>
+      </a>
+      <div class="local-pill"><i></i> ประมวลผลในอุปกรณ์</div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="eyebrow">VIDEO → GIF · SMART OPTIMIZER</div>
+        <h1>เปลี่ยนวิดีโอให้เป็น <span>GIF</span></h1>
+        <p>แปลงและบีบอัดวิดีโอในเครื่องของคุณ ไม่ต้องอัปโหลดขึ้นเซิร์ฟเวอร์</p>
+      </section>
+
+      <section class="workspace">
+        <div class="panel upload-panel">
+          <div class="section-heading"><span class="step">01</span><div><h2>เลือกวิดีโอ</h2><p>รองรับไฟล์วิดีโอที่เบราว์เซอร์และ FFmpeg อ่านได้</p></div></div>
+          <input id="fileInput" type="file" accept="video/*,.mkv,.avi,.mov,.mp4,.webm,.m4v,.mpeg,.mpg" hidden>
+          <button id="dropZone" class="drop-zone" type="button">
+            <span class="upload-icon">↑</span>
+            <b>แตะเพื่อเลือกวิดีโอ</b>
+            <span>หรือ ลากไฟล์มาวางที่นี่</span>
+            <small>MP4 · MOV · MKV · AVI · WEBM · M4V และอื่น ๆ</small>
+          </button>
+          <div id="fileInfo" class="file-info hidden">
+            <div class="file-symbol">▶</div>
+            <div class="file-meta"><b id="fileName">video.mp4</b><span id="fileMeta">0 MB</span></div>
+            <button id="removeFile" class="icon-button" type="button" aria-label="ลบไฟล์">×</button>
+          </div>
+          <video id="videoPreview" class="video-preview hidden" controls playsinline></video>
+        </div>
+
+        <div class="panel settings-panel">
+          <div class="section-heading"><span class="step">02</span><div><h2>ตั้งค่าผลลัพธ์</h2><p>เลือกขนาดไฟล์ GIF ที่ต้องการ</p></div></div>
+          <label class="field-label" for="targetSize">ขนาดไฟล์เป้าหมาย</label>
+          <div class="size-grid" id="sizeGrid">
+            <button type="button" data-size="2">2 MB</button><button type="button" data-size="3">3 MB</button>
+            <button type="button" data-size="4">4 MB</button><button type="button" data-size="5">5 MB</button>
+            <button type="button" data-size="6">6 MB</button><button type="button" data-size="7">7 MB</button>
+            <button type="button" data-size="8">8 MB</button><button type="button" data-size="9">9 MB</button>
+            <button type="button" data-size="10">10 MB</button><button type="button" data-size="12">12 MB</button>
+            <button type="button" data-size="15">15 MB</button><button type="button" data-size="18">18 MB</button>
+            <button type="button" data-size="20">20 MB</button>
+          </div>
+          <input id="targetSize" type="hidden" value="5">
+
+          <div class="settings-divider"></div>
+          <div class="section-heading compact"><span class="step">03</span><div><h2>Smart Optimize</h2><p>ให้ระบบเลือกค่าที่เหมาะสมโดยอัตโนมัติ</p></div></div>
+          <div class="smart-card">
+            <div class="smart-copy"><span class="sparkle">✦</span><div><b>ปรับคุณภาพอัตโนมัติ</b><small>ทดลองปรับ FPS · ความละเอียด · จำนวนสี</small></div></div>
+            <label class="switch"><input id="smartMode" type="checkbox" checked><span></span></label>
+          </div>
+          <div id="manualSettings" class="manual-settings hidden">
+            <div class="control-row"><label for="fps">เฟรมต่อวินาที (FPS)</label><select id="fps"><option>15</option><option>12</option><option>10</option><option>8</option><option>6</option><option>5</option><option>20</option><option>24</option><option>30</option></select></div>
+            <div class="control-row"><label for="width">ความกว้างสูงสุด</label><select id="width"><option value="640">640 px</option><option value="560">560 px</option><option value="480">480 px</option><option value="400">400 px</option><option value="320">320 px</option><option value="240">240 px</option><option value="original">ต้นฉบับ</option></select></div>
+            <div class="control-row"><label for="colors">จำนวนสี</label><select id="colors"><option>256</option><option>192</option><option>128</option><option>96</option><option>64</option><option>48</option><option>32</option></select></div>
+          </div>
+          <div class="trim-grid">
+            <div><label class="field-label" for="startTime">เริ่มที่ (วินาที)</label><input id="startTime" type="number" min="0" step="0.1" value="0"></div>
+            <div><label class="field-label" for="duration">ความยาว (วินาที)</label><input id="duration" type="number" min="0.1" step="0.1" placeholder="ทั้งหมด"></div>
+          </div>
+          <button id="convertBtn" class="primary-button" type="button" disabled><span>✦</span> แปลงเป็น GIF</button>
+          <p class="privacy-note">♢ ไฟล์ของคุณจะถูกประมวลผลในเบราว์เซอร์นี้เท่านั้น</p>
+        </div>
+      </section>
+
+      <section id="progressPanel" class="panel progress-panel hidden">
+        <div class="progress-top"><div><span class="step">04</span><b id="progressTitle">กำลังเตรียมระบบ...</b></div><b id="progressPercent">0%</b></div>
+        <div class="progress-track"><div id="progressBar"></div></div>
+        <p id="progressText">กำลังโหลดตัวแปลงวิดีโอครั้งแรกอาจใช้เวลาสักครู่</p>
+        <div id="attemptText" class="attempt-text"></div>
+      </section>
+
+      <section id="resultPanel" class="panel result-panel hidden">
+        <div class="result-heading"><div><span class="success-mark">✓</span><div><h2>แปลงสำเร็จแล้ว</h2><p id="resultSummary">GIF พร้อมใช้งาน</p></div></div><span class="result-badge">READY</span></div>
+        <img id="gifPreview" class="gif-preview" alt="ตัวอย่าง GIF ที่แปลงแล้ว">
+        <div class="result-stats">
+          <div><small>ขนาดไฟล์</small><b id="actualSize">—</b></div>
+          <div><small>ขนาดเป้าหมาย</small><b id="goalSize">—</b></div>
+          <div><small>คุณภาพ</small><b id="qualityInfo">—</b></div>
+        </div>
+        <p id="resultNote" class="result-note"></p>
+        <a id="downloadBtn" class="download-button" download="smart-gif.gif">↓ ดาวน์โหลด GIF</a>
+        <button id="againBtn" class="secondary-button" type="button">ปรับใหม่อีกครั้ง</button>
+      </section>
+    </main>
+    <footer><span>SMART GIF STUDIO</span><span>Local processing · Powered by FFmpeg.wasm</span></footer>
+  </div>
+  <div id="toast" class="toast" role="status"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
