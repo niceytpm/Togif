@@ -1,0 +1,60 @@
+
+name: Deploy Smart GIF Studio to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install FFmpeg.wasm packages
+        run: |
+          npm install --no-save --no-package-lock \
+            @ffmpeg/ffmpeg@0.12.10 \
+            @ffmpeg/core@0.12.6
+
+      - name: Copy FFmpeg files into the website
+        run: |
+          mkdir -p vendor/ffmpeg/esm vendor/core/umd
+          cp -R node_modules/@ffmpeg/ffmpeg/dist/esm/. vendor/ffmpeg/esm/
+          cp node_modules/@ffmpeg/core/dist/umd/ffmpeg-core.js vendor/core/umd/
+          cp node_modules/@ffmpeg/core/dist/umd/ffmpeg-core.wasm vendor/core/umd/
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
