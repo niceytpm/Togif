@@ -140,9 +140,10 @@ async function loadFFmpeg() {
         log(message.slice(0, 220), "warn");
     });
 
-    const coreURL = new URL("./vendor/core/umd/ffmpeg-core.js", import.meta.url).href;
-    const wasmURL = new URL("./vendor/core/umd/ffmpeg-core.wasm", import.meta.url).href;
+const coreURL = new URL("./vendor/core/esm/ffmpeg-core.js", import.meta.url).href;
+const wasmURL = new URL("./vendor/core/esm/ffmpeg-core.wasm", import.meta.url).href;
 
+    
     // ตรวจสอบและแสดงเปอร์เซ็นต์ดาวน์โหลด แต่ส่ง URL จริงให้ Worker
     // ห้ามส่ง Blob URL: Safari/Worker บางรุ่น importScripts(Blob URL) ไม่ได้
     log("กำลังตรวจสอบ FFmpeg Core (JavaScript)", "info");
@@ -164,7 +165,7 @@ async function loadFFmpeg() {
     log(`โหลด FFmpeg ไม่สำเร็จ: ${error?.message || error}`, "error");
     ffmpeg = null;
     console.error("FFmpeg load failed:", error);
-    throw new Error(`โหลด FFmpeg ไม่สำเร็จ: ${error?.message || error}`);
+    throw new Error;
   }
 }
 async function makeGif(inputName, options, outputName) {
