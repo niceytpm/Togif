@@ -88,46 +88,42 @@ $("againBtn").addEventListener("click", () => {
   window.scrollTo({top: document.querySelector(".settings-panel")?.offsetTop || 0, behavior:"smooth"});
 });
 
-async function fetchAssetWithProgress(url, start, end, label, mimeType) {
+async function fetchAssetWithProgress(url, start, end, label) {
   const response = await fetch(url, { cache: "force-cache" });
   if (!response.ok) throw new Error(`${label}: HTTP ${response.status}`);
   const total = Number(response.headers.get("content-length")) || 0;
-
-  // Safari บางกรณีไม่เปิดเผย Content-Length: แสดงสถานะเป็นช่วงแทนการเดาเปอร์เซ็นต์
-  if (!response.body || !response.body.getReader) {
-    setProgress(start, label, "กำลังดาวน์โหลดไฟล์...");
-    const blob = await response.blob();
-    setProgress(end, label, `ดาวน์โหลดแล้ว ${prettySize(blob.size)}`);
-    return URL.createObjectURL(new Blob([blob], { type: mimeType }));
-  }
-
-  const reader = response.body.getReader();
-  const chunks = [];
   let received = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    received += value.byteLength;
-    if (total > 0) {
-      const ratio = Math.min(1, received / total);
-      const percent = start + (end - start) * ratio;
-      setProgress(percent, label, `${prettySize(received)}${total ? ` / ${prettySize(total)}` : ""}`);
-    } else {
-      setProgress(start, label, `ดาวน์โหลดแล้ว ${prettySize(received)} · กำลังรับข้อมูล`);
+
+  if (response.body && response.body.getReader) {
+    const reader = response.body.getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      if (total > 0) {
+        const ratio = Math.min(1, received / total);
+        setProgress(start + (end - start) * ratio, label,
+          `${prettySize(received)} / ${prettySize(total)}`);
+      } else {
+        setProgress(start, label, `ดาวน์โหลดแล้ว ${prettySize(received)}`);
+      }
     }
+  } else {
+    const blob = await response.blob();
+    received = blob.size;
+    setProgress(end, label, `ดาวน์โหลดแล้ว ${prettySize(received)}`);
   }
-  const blob = new Blob(chunks, { type: mimeType });
-  setProgress(end, label, `ดาวน์โหลดครบ ${prettySize(blob.size)}`);
-  return URL.createObjectURL(blob);
+
+  setProgress(end, label, `ดาวน์โหลดครบ ${prettySize(received)}`);
+  return url;
 }
 
 async function loadFFmpeg() {
   if (ffmpegLoaded) return;
   setProgress(1, "กำลังเตรียม FFmpeg", "กำลังโหลดตัวแปลงจากไฟล์ในเว็บไซต์");
   $("engineStatus").textContent = "ENGINE INITIALIZING";
-  log("เริ่มโหลด FFmpeg แบบแสดงเปอร์เซ็นต์ดาวน์โหลด", "info");
-  let coreBlobURL = null, wasmBlobURL = null;
+  log("เริ่มโหลด FFmpeg จากไฟล์ใน GitHub Pages", "info");
+
   try {
     const module = await import("./vendor/ffmpeg/esm/index.js");
     const FFmpegClass = module.FFmpeg;
@@ -147,17 +143,17 @@ async function loadFFmpeg() {
     const coreURL = new URL("./vendor/core/umd/ffmpeg-core.js", import.meta.url).href;
     const wasmURL = new URL("./vendor/core/umd/ffmpeg-core.wasm", import.meta.url).href;
 
-    log("กำลังดาวน์โหลด FFmpeg Core (JavaScript)", "info");
-    coreBlobURL = await fetchAssetWithProgress(coreURL, 2, 7,
-      "ดาวน์โหลด FFmpeg Core", "text/javascript");
+    // ตรวจสอบและแสดงเปอร์เซ็นต์ดาวน์โหลด แต่ส่ง URL จริงให้ Worker
+    // ห้ามส่ง Blob URL: Safari/Worker บางรุ่น importScripts(Blob URL) ไม่ได้
+    log("กำลังตรวจสอบ FFmpeg Core (JavaScript)", "info");
+    await fetchAssetWithProgress(coreURL, 2, 7, "ดาวน์โหลด FFmpeg Core");
 
-    log("กำลังดาวน์โหลด WebAssembly (WASM)", "info");
-    wasmBlobURL = await fetchAssetWithProgress(wasmURL, 7, 92,
-      "ดาวน์โหลด FFmpeg WASM", "application/wasm");
+    log("กำลังตรวจสอบ WebAssembly (WASM)", "info");
+    await fetchAssetWithProgress(wasmURL, 7, 92, "ดาวน์โหลด FFmpeg WASM");
 
-    setProgress(95, "กำลังเริ่มต้น FFmpeg", "ดาวน์โหลดครบแล้ว · กำลังเตรียม WebAssembly");
-    log("ดาวน์โหลดไฟล์ FFmpeg ครบแล้ว กำลังเริ่มต้น Engine", "success");
-    await ffmpeg.load({ coreURL: coreBlobURL, wasmURL: wasmBlobURL });
+    setProgress(95, "กำลังเริ่มต้น FFmpeg", "ดาวน์โหลดครบแล้ว · กำลังเริ่ม WebAssembly");
+    log("กำลังเริ่มต้น FFmpeg Worker ด้วย URL ของไฟล์จริง", "info");
+    await ffmpeg.load({ coreURL, wasmURL });
 
     setProgress(100, "FFmpeg พร้อมใช้งาน", "โหลด Core และ WASM สำเร็จแล้ว");
     ffmpegLoaded = true;
@@ -169,9 +165,6 @@ async function loadFFmpeg() {
     ffmpeg = null;
     console.error("FFmpeg load failed:", error);
     throw new Error(`โหลด FFmpeg ไม่สำเร็จ: ${error?.message || error}`);
-  } finally {
-    if (coreBlobURL) URL.revokeObjectURL(coreBlobURL);
-    if (wasmBlobURL) URL.revokeObjectURL(wasmBlobURL);
   }
 }
 async function makeGif(inputName, options, outputName) {
