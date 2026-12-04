@@ -1,7 +1,8 @@
 
 // ==========================================
 // SMART GIF STUDIO
-// Local FFmpeg + Smart Optimize FPS Priority
+// Local FFmpeg + Smart AI
+// Lowest Resolution + Gradual Color Reduction
 // ==========================================
 
 const $ = (id) => document.getElementById(id);
@@ -15,6 +16,10 @@ let busy = false;
 
 let progressBase = 0;
 let progressSpan = 100;
+
+// ==========================================
+// LOG
+// ==========================================
 
 const log = (message, type = "info") => {
   const panel = $("activityPanel");
@@ -46,6 +51,10 @@ $("clearLog").addEventListener("click", () => {
   log("ล้างประวัติ Log แล้ว");
 });
 
+// ==========================================
+// TOAST
+// ==========================================
+
 const toast = (message) => {
   $("toast").textContent = message;
   $("toast").classList.add("show");
@@ -57,6 +66,10 @@ const toast = (message) => {
   }, 3200);
 };
 
+// ==========================================
+// PROGRESS
+// ==========================================
+
 const setProgress = (value, title, detail) => {
   $("progressPanel").classList.remove("hidden");
 
@@ -66,12 +79,18 @@ const setProgress = (value, title, detail) => {
   $("progressPercent").textContent =
     `${Math.round(value)}%`;
 
-  if (title) $("progressTitle").textContent = title;
+  if (title) {
+    $("progressTitle").textContent = title;
+  }
 
   if (detail !== undefined) {
     $("progressText").textContent = detail;
   }
 };
+
+// ==========================================
+// UTILITIES
+// ==========================================
 
 const prettySize = (bytes) => {
   return bytes >= 1048576
@@ -107,7 +126,9 @@ function chooseFile(file) {
     "success"
   );
 
-  if (inputUrl) URL.revokeObjectURL(inputUrl);
+  if (inputUrl) {
+    URL.revokeObjectURL(inputUrl);
+  }
 
   inputUrl = URL.createObjectURL(file);
 
@@ -122,7 +143,11 @@ function chooseFile(file) {
 
   $("videoPreview").onloadedmetadata = () => {
     log(
-      `ข้อมูลวิดีโอ: ${$("videoPreview").videoWidth}×${$("videoPreview").videoHeight} px · ${Number.isFinite($("videoPreview").duration) ? $("videoPreview").duration.toFixed(2) + " วินาที" : "ไม่ทราบความยาว"}`,
+      `ข้อมูลวิดีโอ: ${$("videoPreview").videoWidth}×${$("videoPreview").videoHeight} px · ${
+        Number.isFinite($("videoPreview").duration)
+          ? $("videoPreview").duration.toFixed(2) + " วินาที"
+          : "ไม่ทราบความยาว"
+      }`,
       "info"
     );
   };
@@ -140,16 +165,22 @@ $("fileInput").addEventListener("change", (e) => {
   chooseFile(e.target.files[0]);
 });
 
+// ==========================================
+// REMOVE FILE
+// ==========================================
+
 $("removeFile").addEventListener("click", () => {
   selectedFile = null;
 
   $("fileInput").value = "";
 
   $("fileInfo").classList.add("hidden");
+
   $("videoPreview").classList.add("hidden");
   $("videoPreview").removeAttribute("src");
 
   $("dropZone").classList.remove("hidden");
+
   $("convertBtn").disabled = true;
 
   if (inputUrl) {
@@ -157,6 +188,10 @@ $("removeFile").addEventListener("click", () => {
     inputUrl = null;
   }
 });
+
+// ==========================================
+// DRAG AND DROP
+// ==========================================
 
 ["dragenter", "dragover"].forEach((evt) => {
   $("dropZone").addEventListener(evt, (e) => {
@@ -194,12 +229,20 @@ document.querySelectorAll(".size-grid button").forEach((btn) => {
 document.querySelector('[data-size="5"]')
   .classList.add("active");
 
+// ==========================================
+// SMART MODE TOGGLE
+// ==========================================
+
 $("smartMode").addEventListener("change", () => {
   $("manualSettings").classList.toggle(
     "hidden",
     $("smartMode").checked
   );
 });
+
+// ==========================================
+// AGAIN BUTTON
+// ==========================================
 
 $("againBtn").addEventListener("click", () => {
   $("resultPanel").classList.add("hidden");
@@ -275,6 +318,10 @@ async function fetchAssetWithProgress(url, start, end, label) {
 
   return url;
 }
+
+// ==========================================
+// INITIALIZE FFMPEG
+// ==========================================
 
 async function loadFFmpeg() {
   if (ffmpegLoaded) return;
@@ -440,8 +487,13 @@ async function makeGif(inputName, options, outputName) {
 
   const data = await ffmpeg.readFile(outputName);
 
+  // คัดลอกข้อมูลออกมาเก็บใน JavaScript memory
   return new Uint8Array(data);
 }
+
+// ==========================================
+// CLEANUP FFMPEG FILES
+// ==========================================
 
 async function cleanup(names) {
   if (!ffmpeg) return;
@@ -454,48 +506,32 @@ async function cleanup(names) {
 }
 
 // ==========================================
-// SMART AI - FPS PRIORITY
+// SMART AI
+// LOWEST RESOLUTION + COLOR REDUCTION
 // ==========================================
 
 function smartCandidates() {
+  // FPS ยึดตามที่ผู้ใช้เลือก
   const fps = Number($("smartFps")?.value) || 20;
 
-  const widths = [
-    640,
-    560,
-    480,
-    400,
-    360,
-    320,
-    280,
-    240,
-    200
-  ];
+  // เริ่มจากความละเอียดต่ำสุด
+  const width = 160;
 
+  // เริ่มสีระดับกลาง แล้วไล่ลดลง
   const colorsValues = [
-    256,
-    192,
-    160,
-    128,
-    96,
     64,
     48,
-    32
+    32,
+    24,
+    16,
+    8
   ];
 
-  const list = [];
-
-  for (const width of widths) {
-    for (const colors of colorsValues) {
-      list.push({
-        width,
-        fps,
-        colors
-      });
-    }
-  }
-
-  return list;
+  return colorsValues.map((colors) => ({
+    width,
+    fps,
+    colors
+  }));
 }
 
 // ==========================================
@@ -540,6 +576,7 @@ async function convert() {
   let tempNames = [];
 
   try {
+    // โหลด FFmpeg
     await loadFFmpeg();
 
     log(
@@ -568,16 +605,21 @@ async function convert() {
       candidates = smartCandidates();
 
       log(
-        `เปิด Smart AI · ล็อก FPS ที่ ${candidates[0].fps} FPS`,
+        `เปิด Smart AI · ล็อก FPS ที่ ${candidates[0].fps} FPS · ความละเอียด 160px`,
         "success"
       );
     } else {
+      // Manual mode
       candidates = [{
         fps: Number($("fps").value),
         width: $("width").value,
         colors: Number($("colors").value)
       }];
     }
+
+    // ======================================
+    // CONVERSION LOOP
+    // ======================================
 
     for (let i = 0; i < candidates.length; i++) {
       const candidate = candidates[i];
@@ -595,7 +637,7 @@ async function convert() {
       );
 
       $("attemptText").textContent = smart
-        ? `กำลังทดสอบ ${i + 1}/${candidates.length} · ${candidate.fps} FPS · ${candidate.width}px · ${candidate.colors} สี`
+        ? `กำลังปรับ ${i + 1}/${candidates.length} · ${candidate.fps} FPS · ${candidate.width}px · ${candidate.colors} สี`
         : "กำลังแปลงตามค่าที่กำหนด";
 
       const progress =
@@ -604,7 +646,9 @@ async function convert() {
       setProgress(
         progress,
         "กำลังปรับขนาด GIF",
-        "กำลังทดลองความละเอียดและจำนวนสี โดยรักษา FPS ที่เลือก"
+        smart
+          ? "กำลังลดจำนวนสี โดยรักษา FPS และความละเอียดที่กำหนด"
+          : "กำลังแปลงตามค่าที่กำหนด"
       );
 
       progressBase = progress;
@@ -626,45 +670,60 @@ async function convert() {
           out
         );
 
+        const withinTarget = bytes.length <= targetBytes;
+
         log(
           `ผลรอบ ${attempts}: ${prettySize(bytes.length)}`,
-          bytes.length <= targetBytes ? "success" : "warn"
+          withinTarget ? "success" : "warn"
         );
 
-        if (bytes.length <= targetBytes) {
-          if (
-            !best ||
-            best.bytes.length > targetBytes ||
-            bytes.length > best.bytes.length
-          ) {
-            best = {
-              bytes: new Uint8Array(bytes),
-              name: out
-            };
+        // เก็บไฟล์ที่ดีที่สุด
+        if (
+          !best ||
+          (
+            withinTarget &&
+            best.bytes.length > targetBytes
+          ) ||
+          (
+            withinTarget === (best.bytes.length <= targetBytes) &&
+            (
+              withinTarget
+                ? bytes.length > best.bytes.length
+                : bytes.length < best.bytes.length
+            )
+          )
+        ) {
+          best = {
+            bytes: new Uint8Array(bytes)
+          };
 
-            bestOptions = candidate;
-          }
-        } else if (!best || best.bytes.length > targetBytes) {
-          if (!best || bytes.length < best.bytes.length) {
-            best = {
-              bytes: new Uint8Array(bytes),
-              name: out
-            };
+          bestOptions = candidate;
+        }
 
-            bestOptions = candidate;
-          }
+        // ถ้าได้ขนาดตามเป้าหมายแล้ว หยุดทันที
+        if (smart && withinTarget) {
+          log(
+            `ได้ขนาดตามเป้าหมายแล้ว · ใช้ ${candidate.colors} สี`,
+            "success"
+          );
+
+          break;
         }
 
       } finally {
-        // ลบ GIF รอบปัจจุบันออกจาก FFmpeg MEMFS
+        // ลบไฟล์ทดลองออกจาก FFmpeg MEMFS
         await cleanup([out]);
       }
 
-      // Manual mode ทำเพียงรอบเดียว
-      if (!smart) break;
-
-      // เมื่อความละเอียดต่ำสุดและสีต่ำสุดแล้ว จะไม่มีประโยชน์ทดลองต่อ
+      // Manual mode แปลงเพียงรอบเดียว
+      if (!smart) {
+        break;
+      }
     }
+
+    // ======================================
+    // CHECK RESULT
+    // ======================================
 
     if (!best) {
       throw new Error("ไม่สามารถสร้าง GIF ได้");
@@ -681,6 +740,10 @@ async function convert() {
 
     outputUrl = URL.createObjectURL(blob);
 
+    // ======================================
+    // DISPLAY RESULT
+    // ======================================
+
     $("gifPreview").src = outputUrl;
 
     $("downloadBtn").href = outputUrl;
@@ -688,9 +751,11 @@ async function convert() {
     $("downloadBtn").download =
       `${safeName(selectedFile.name)}.gif`;
 
-    $("actualSize").textContent = prettySize(blob.size);
+    $("actualSize").textContent =
+      prettySize(blob.size);
 
-    $("goalSize").textContent = `${targetMB} MB`;
+    $("goalSize").textContent =
+      `${targetMB} MB`;
 
     $("qualityInfo").textContent =
       `${bestOptions.fps} FPS · ${bestOptions.width}px`;
@@ -771,6 +836,7 @@ async function convert() {
     );
 
   } finally {
+    // ลบไฟล์ต้นฉบับออกจาก FFmpeg
     await cleanup([inputName, ...tempNames]);
 
     busy = false;
@@ -784,6 +850,10 @@ async function convert() {
 // ==========================================
 
 $("convertBtn").addEventListener("click", convert);
+
+// ==========================================
+// RELEASE OBJECT URLS
+// ==========================================
 
 window.addEventListener("beforeunload", () => {
   if (inputUrl) {
