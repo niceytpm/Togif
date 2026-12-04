@@ -36,12 +36,15 @@ jobs:
       - name: Copy FFmpeg files into the website
         run: |
           set -eux
-          mkdir -p vendor/ffmpeg/esm vendor/core/umd
+          mkdir -p vendor/ffmpeg/esm vendor/core/esm
+
           cp -R node_modules/@ffmpeg/ffmpeg/dist/esm/. vendor/ffmpeg/esm/
-          cp -R node_modules/@ffmpeg/core/dist/umd/. vendor/core/umd/
+          cp -R node_modules/@ffmpeg/core/dist/esm/. vendor/core/esm/
+
           test -s vendor/ffmpeg/esm/index.js
-          test -s vendor/core/umd/ffmpeg-core.js
-          test -s vendor/core/umd/ffmpeg-core.wasm
+          test -s vendor/core/esm/ffmpeg-core.js
+          test -s vendor/core/esm/ffmpeg-core.wasm
+
           echo "FFmpeg assets copied:"
           find vendor -maxdepth 4 -type f -printf '%p (%s bytes)\n'
 
